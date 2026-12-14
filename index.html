@@ -1,0 +1,1700 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+    <title>信用卡夾</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="信用卡夾">
+    <link rel="apple-touch-icon" href="icon.png">
+    <style>
+        :root {
+            --bg-color: #e9ecef;
+            --text-color: #2c3e50;
+            --primary: #009FE3;
+            --primary-dark: #007AB5;
+            --border: #d1d8e0
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg-color); color: var(--text-color);
+            overflow-x: hidden; scroll-behavior: smooth;
+        }
+
+        /* 【核心功能】透過純 CSS 判斷 APP 模式，實現零延遲隱藏安裝按鈕 */
+        @media all and (display-mode: standalone) {
+            #install-btn-container { display: none !important; }
+        }
+
+        :root { --app-topbar-height: 88px; }
+
+        /* 首頁識別列固定在最上方；設定視窗會從此列下方展開，保留設定按鈕可點擊。 */
+        .app-topbar {
+            position: sticky; top: 0; z-index: 1300;
+            min-height: 88px; padding: 9px 14px 8px;
+            background: linear-gradient(135deg, #20384d, #31536d);
+            color: #fff; box-shadow: 0 3px 12px rgba(18, 38, 56, .22);
+        }
+        .topbar-main { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .app-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .app-brand-icon {
+            width: 43px; height: 43px; border-radius: 13px; flex: 0 0 43px;
+            display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, #25b9ee, #087eae);
+            box-shadow: inset 0 1px 2px rgba(255,255,255,.3), 0 3px 8px rgba(0,0,0,.18);
+            font-size: 24px;
+        }
+        .app-brand-title { font-size: 20px; line-height: 1.15; font-weight: 900; letter-spacing: 1px; }
+        .app-brand-subtitle { margin-top: 4px; color: rgba(255,255,255,.78); font-size: 10px; letter-spacing: .4px; }
+        .top-settings-btn {
+            display: flex; align-items: center; justify-content: center; gap: 5px;
+            flex: 0 0 auto; min-width: 68px; padding: 9px 11px;
+            border: 1px solid rgba(255,255,255,.45); border-radius: 12px;
+            color: #fff; background: rgba(255,255,255,.13);
+            box-shadow: 0 2px 5px rgba(0,0,0,.12); font-size: 13px;
+        }
+        .top-settings-btn:active { background: rgba(255,255,255,.25); }
+        .topbar-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; min-height: 15px; }
+        #backup-status { color: rgba(255,255,255,.78); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mode-indicator { display: none; flex: 0 0 auto; padding: 2px 8px; border-radius: 20px; background: rgba(255,255,255,.15); color: #fff; font-size: 10px; font-weight: 700; }
+        .mode-indicator.advanced { background: #d7f7e7; color: #126b45; }
+
+        .controls {
+            padding: 13px 15px 15px; background: #fff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, .08);
+            position: relative; z-index: 1;
+            border-radius: 0 0 20px 20px; border-bottom: 1px solid #eee;
+        }
+        .search-wrap { position: relative; display: flex; align-items: center; width: 100%; }
+        .search-wrap input { width: 100%; padding: 12px 44px 12px 42px !important; border-radius: 15px !important; font-weight: 700; background: #f5f8fa; }
+        .search-leading-icon { position: absolute; left: 14px; z-index: 1; color: #718096; font-size: 17px; pointer-events: none; }
+        .search-clear-btn {
+            display: none; position: absolute; right: 8px; width: 30px; height: 30px; padding: 0;
+            border-radius: 50%; color: #667788; background: #e5ebef; box-shadow: none; font-size: 17px;
+        }
+        .status-filter-row { display: flex; gap: 7px; margin: 1px 0 10px; overflow-x: auto; padding: 2px 1px 5px; }
+        .status-filter-btn {
+            white-space: nowrap; padding: 7px 13px; border: 1px solid #d8e0e7; border-radius: 20px;
+            background: #fff; color: #617181; box-shadow: none; font-size: 12px;
+        }
+        .status-filter-btn.active { background: #e7f5fc; color: #087eae; border-color: #69bfe2; box-shadow: inset 0 0 0 1px rgba(0,159,227,.08); }
+        .controls-filter-row { align-items: center; }
+        .controls-filter-row select { min-width: 0; }
+
+        .flex-row { display: flex; gap: 10px; margin-bottom: 10px; }
+
+        select, input[type="text"], input[type="password"], input[type="number"], input[type="file"], textarea {
+            flex: 1; padding: 10px; border: 1px solid var(--border);
+            border-radius: 10px; font-size: 14px; background: #f8f9fa;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, .04); transition: all .2s ease;
+        }
+
+        select:focus, input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, textarea:focus {
+            outline: 0; border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(0, 159, 227, .2), inset 0 2px 4px rgba(0, 0, 0, .02);
+            background: #fff;
+        }
+
+        .keypad-active {
+            background: #eef7fc !important; border-color: #b9d7ea !important;
+            box-shadow: 0 0 0 3px rgba(0, 159, 227, .2) !important;
+        }
+
+        button {
+            padding: 10px 14px; border: none; border-radius: 12px;
+            cursor: pointer; font-weight: 700; font-size: 14px;
+            transition: all .15s ease; transform: translateY(0); position: relative;
+        }
+
+        button:active { transform: translateY(3px); box-shadow: 0 0 0 rgba(0, 0, 0, 0) !important; }
+
+        .btn-primary { background: linear-gradient(135deg, #00A8E8, var(--primary-dark)); color: #fff; box-shadow: 0 4px 0 #006b9e, 0 5px 10px rgba(0, 122, 181, .3); }
+        .btn-install { background: linear-gradient(135deg, #00b894, #00cec9); color: #fff; box-shadow: 0 4px 0 #019074, 0 5px 10px rgba(0, 184, 148, .3); }
+        .btn-outline { background: #fff; border: 2px solid var(--primary); color: var(--primary-dark); box-shadow: 0 3px 0 var(--primary), 0 4px 8px rgba(0, 0, 0, .05); padding: 8px 12px; }
+        .btn-danger { background: linear-gradient(135deg, #ff4757, #ff6b81); color: #fff; box-shadow: 0 4px 0 #c0392b, 0 5px 10px rgba(227, 0, 15, .2); }
+
+        #card-stats { padding: 12px 20px 0; font-size: 13px; color: #7f8fa6; display: flex; justify-content: space-between; font-weight: 700; }
+        #card-container { padding: 15px 15px 20px 15px; min-height: calc(100vh - 170px); }
+
+        .list-view { display: flex; flex-direction: column; gap: 20px; }
+        
+        /* 堆疊模式最佳化 */
+        .stack-view { position: relative; padding-top: 10px; padding-bottom: 250px !important; }
+        .stack-view .card-wrapper { position: absolute; width: calc(100% - 30px); transition: all .4s cubic-bezier(.34, 1.56, .64, 1); cursor: pointer; }
+        .stack-view .card-wrapper:not(.expanded) { height: 65px; overflow: hidden; box-shadow: 0 -3px 8px rgba(0, 0, 0, .15); transform: scale(.98); }
+        .stack-view .card-wrapper.expanded { position: absolute; z-index: 50 !important; height: auto; box-shadow: 0 25px 50px rgba(0, 0, 0, .5); transform: scale(1.02) translateY(-10px); }
+
+        .card {
+            border-radius: 18px; padding: 20px; color: #fff; position: relative;
+            overflow: hidden; box-shadow: 0 10px 20px rgba(0, 0, 0, .15), inset 0 2px 2px rgba(255, 255, 255, .3), inset 0 -2px 5px rgba(0, 0, 0, .1);
+            min-height: 210px; display: flex; flex-direction: column; justify-content: space-between;
+            border: 1px solid rgba(255, 255, 255, .1); transition: all .3s ease;
+        }
+
+        .card::before {
+            content: ''; position: absolute; top: 0; left: -50%; width: 200%; height: 100%;
+            background: linear-gradient(to right, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .1) 50%, rgba(255, 255, 255, 0) 100%);
+            transform: skewX(-20deg); animation: shine 6s infinite; pointer-events: none;
+        }
+        @keyframes shine { 0% { left: -150%; } 20% { left: 150%; } 100% { left: 150%; } }
+
+        .card.cancelled { filter: grayscale(80%) sepia(20%) brightness(.9); opacity: .85; }
+        .cancelled-stamp {
+            position: absolute; top: 25px; right: 15px; border: 3px solid rgba(255, 71, 87, .9);
+            color: rgba(255, 71, 87, .9); font-size: 16px; font-weight: 900; padding: 6px 12px;
+            transform: rotate(15deg); border-radius: 8px; z-index: 10; background: rgba(255, 255, 255, .85);
+            pointer-events: none; letter-spacing: 2px; box-shadow: 0 4px 10px rgba(0, 0, 0, .2);
+        }
+
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; font-size: 18px; font-weight: 700; text-shadow: 0 2px 4px rgba(0, 0, 0, .4); }
+        .card-holder { font-size: 14px; font-weight: 400; opacity: .9; text-shadow: none; margin-top: 4px; }
+        .card-body { margin-top: 20px; position: relative; z-index: 2; }
+        .card-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; background: rgba(0, 0, 0, .25); padding: 8px 12px; border-radius: 10px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .2); }
+        .card-label { font-size: 12px; opacity: .85; }
+        .card-value { font-family: 'Courier New', Courier, monospace; font-size: 17px; letter-spacing: 1.5px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+        
+        /* 發卡組織浮水印樣式 */
+        .org-logo { position: absolute; bottom: 15px; right: 20px; font-size: 26px; font-weight: 900; font-style: italic; opacity: .8; text-shadow: 0 2px 5px rgba(0, 0, 0, .4); z-index: 10; pointer-events: none; }
+
+        .copy-btn {
+            background: rgba(255, 255, 255, .2); border: 1px solid rgba(255, 255, 255, .3);
+            color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, .1); backdrop-filter: blur(4px);
+        }
+        .copy-btn:active { transform: translateY(2px); box-shadow: 0 0 2px rgba(0, 0, 0, .1); }
+
+        /* 為按鈕列加入 padding-right，避免跟發卡組織文字重疊 */
+        .action-row { display: flex; flex-wrap: wrap; justify-content: flex-start; margin-top: 15px; gap: 8px; padding-right: 70px; }
+
+        /* Bank Colors */
+        .bank-中信 { background: linear-gradient(135deg, #00B4B5, #005051); }
+        .bank-國泰 { background: linear-gradient(135deg, #00B859, #8B9A00); }
+        .bank-台新 { background: linear-gradient(135deg, #FF4757, #C0392B); }
+        .bank-永豐 { background: linear-gradient(135deg, #B90025, #4A4A4A); }
+        .bank-遠東 { background: linear-gradient(135deg, #FF3F4A, #D99600); }
+        .bank-華南 { background: linear-gradient(135deg, #E71D36, #800010); }
+        .bank-聯邦 { background: linear-gradient(135deg, #00D261, #00602D); }
+        .bank-樂天 { background: linear-gradient(135deg, #FF1919, #BF0000); }
+        .bank-富邦 { background: linear-gradient(135deg, #00A8E8, #004A70); }
+        .bank-玉山 { background: linear-gradient(135deg, #00C85D, #8CC63F); }
+        .bank-彰化 { background: linear-gradient(135deg, #FF3344, #99000A); }
+        .bank-元大 { background: linear-gradient(135deg, #00509E, #E3000F); }
+        .bank-新光 { background: linear-gradient(135deg, #FF6B35, #C13F10); }
+        .bank-凱基 { background: linear-gradient(135deg, #FF9F43, #B35800); }
+        .bank-第一 { background: linear-gradient(135deg, #00875A, #003020); }
+        .bank-星展 { background: linear-gradient(135deg, #FF3F4A, #111111); }
+        .bank-LINEBank { background: linear-gradient(135deg, #2ECC71, #186A3B); }
+        .bank-匯豐 { background: linear-gradient(135deg, #E74C3C, #922B21); }
+        .bank-台銀 { background: linear-gradient(135deg, #8E44AD, #4A235A); }
+        .bank-土銀 { background: linear-gradient(135deg, #27AE60, #145A32); }
+        .bank-合庫 { background: linear-gradient(135deg, #2ECC71, #1D8348); }
+        .bank-兆豐 { background: linear-gradient(135deg, #E74C3C, #78281F); }
+        .bank-台企銀 { background: linear-gradient(135deg, #F39C12, #935116); }
+        .bank-上海 { background: linear-gradient(135deg, #E62E04, #871900); }
+        .bank-渣打 { background: linear-gradient(135deg, #3498DB, #154360); }
+        .bank-王道 { background: linear-gradient(135deg, #F59E0B, #D97706); }
+        .bank-將來 { background: linear-gradient(135deg, #F1C40F, #9A7D0A); }
+        .bank-高雄 { background: linear-gradient(135deg, #10B981, #047857); }
+        .bank-台中 { background: linear-gradient(135deg, #EF4444, #B91C1C); }
+        .bank-安泰 { background: linear-gradient(135deg, #F87171, #DC2626); }
+        .bank-板信 { background: linear-gradient(135deg, #14B8A6, #0F766E); }
+        .bank-陽信 { background: linear-gradient(135deg, #3B82F6, #1D4ED8); }
+        .bank-華泰 { background: linear-gradient(135deg, #8B5CF6, #6D28D9); }
+        .bank-default { background: linear-gradient(135deg, #7F8FA6, #2F3640); }
+
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #fdfdfd; z-index: 1000; overflow-y: auto; padding-bottom: 300px;
+            animation: fadeIn .2s ease;
+        }
+        #settings-modal.modal {
+            top: var(--app-topbar-height, 88px);
+            height: calc(100vh - var(--app-topbar-height, 88px));
+            height: calc(100dvh - var(--app-topbar-height, 88px));
+            z-index: 1200; padding-bottom: 40px;
+            border-top: 1px solid rgba(0,0,0,.06);
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
+
+        .modal-header {
+            padding: 18px 20px; background: linear-gradient(135deg, #00A8E8, var(--primary-dark));
+            color: #fff; display: flex; justify-content: space-between; align-items: center;
+            position: sticky; top: 0; z-index: 10; box-shadow: 0 4px 10px rgba(0, 0, 0, .1);
+            border-radius: 0 0 20px 20px; margin-bottom: 10px;
+        }
+
+        .form-group { padding: 12px 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 700; color: #34495e; }
+        .reward-section { background: #fdfefe; padding: 16px; border-radius: 16px; border: 1px solid #dcdde1; margin: 15px 20px; box-shadow: 0 4px 10px rgba(0, 0, 0, .03); }
+        .tier-row { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+        .tier-row input { padding: 8px !important; font-size: 14px !important; }
+
+        .popup-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(44, 62, 80, .7); z-index: 1400; align-items: center;
+            justify-content: center; padding: 20px; backdrop-filter: blur(3px);
+        }
+
+        .popup-content {
+            background: #fff; width: 100%; max-width: 400px; border-radius: 24px;
+            overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, .3);
+            animation: bounceUp .4s cubic-bezier(.175, .885, .32, 1.275);
+            display: flex; flex-direction: column; max-height: 90vh;
+        }
+
+        @keyframes bounceUp { from { transform: translateY(40px) scale(.9); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+
+        .expense-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #eee; }
+        .expense-item:last-child { border-bottom: none; }
+        .expense-info { flex: 1; }
+        .expense-date { font-size: 11px; color: #7f8c8d; }
+        .expense-note-text { font-size: 12px; color: #95a5a6; margin-top: 2px; }
+        .expense-amt { font-size: 16px; font-weight: 700; color: var(--primary-dark); margin-right: 10px; }
+        .expense-actions button { padding: 4px 8px; font-size: 12px; margin-left: 5px; box-shadow: none; }
+
+        #virtual-keypad {
+            position: fixed; bottom: 0; left: 0; width: 100%; background: #e2e6eb;
+            padding: 20px 15px 30px 15px; display: none; grid-template-columns: repeat(3, 1fr);
+            gap: 12px; z-index: 1500; box-shadow: 0 -10px 30px rgba(0, 0, 0, .15);
+            border-radius: 24px 24px 0 0; border-top: 1px solid #fff;
+        }
+
+        .key {
+            background: #fff; border: none; padding: 18px 10px; font-size: 26px;
+            font-weight: 700; color: #2c3e50; border-radius: 14px;
+            box-shadow: 0 5px 0 #b2bec3, 0 6px 10px rgba(0, 0, 0, .1); cursor: pointer; transition: all .1s ease;
+        }
+        .key:active { box-shadow: 0 0 0 #b2bec3, 0 2px 4px rgba(0, 0, 0, .1) !important; transform: translateY(5px); background: #f1f2f6; }
+        .key-action { background: #7f8fa6; color: #fff; box-shadow: 0 5px 0 #576574, 0 6px 10px rgba(0, 0, 0, .1); font-size: 18px; }
+        .key-action:active { background: #718093; box-shadow: 0 0 0 #576574 !important; transform: translateY(5px); }
+        .key-close { background: linear-gradient(135deg, #00A8E8, var(--primary-dark)); color: #fff; grid-column: span 3; box-shadow: 0 5px 0 #005f8d, 0 6px 10px rgba(0, 0, 0, .15); font-size: 18px; letter-spacing: 2px; }
+        .key-close:active { box-shadow: 0 0 0 #005f8d !important; transform: translateY(5px); }
+
+        .pulse-animation { animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(0, 184, 148, .7); } 70% { box-shadow: 0 0 0 10px rgba(0, 184, 148, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 184, 148, 0); } }
+
+        .expiry-btn {
+            background: #fff; border: 2px solid #d1d8e0; padding: 10px 0; font-size: 15px;
+            font-weight: 700; color: #7f8c8d; border-radius: 10px; box-shadow: 0 3px 0 #b2bec3;
+            cursor: pointer; transition: all .1s ease; text-align: center;
+        }
+        .expiry-btn:active { box-shadow: 0 0 0 #b2bec3 !important; transform: translateY(3px); background: #f1f2f6; }
+        .expiry-btn.active { background: #eef7fc; border-color: var(--primary); color: var(--primary-dark); box-shadow: 0 3px 0 var(--primary); }
+
+        /* 雙重備份 2x2 對稱按鈕排版 */
+        .backup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 15px; }
+        .btn-grid { padding: 16px 8px; border-radius: 16px; font-size: 16px; font-weight: 900; border: none; cursor: pointer; text-align: center; box-shadow: 0 4px 0 rgba(0,0,0,0.15); transition: all 0.1s; display: flex; justify-content: center; align-items: center; gap: 6px; }
+        .btn-grid:active { transform: translateY(4px); box-shadow: 0 0 0 transparent; }
+        .btn-c-bak { background: linear-gradient(135deg, #3498db, #2980b9); color: white; }
+        .btn-c-res { background: linear-gradient(135deg, #16a085, #1abc9c); color: white; }
+        .btn-l-bak { background: linear-gradient(135deg, #607D8B, #455A64); color: white; }
+        .btn-l-res { background: linear-gradient(135deg, #a2d9ce, #73c6b6); color: #0b5345; }
+        .settings-section-title { margin: 20px 0 8px; color: #667788; font-size: 14px; font-weight: 900; text-align: center; }
+        .advanced-management-panel { margin: 18px 20px 5px; padding: 15px; border: 1px solid #b9dce9; border-radius: 16px; background: linear-gradient(135deg,#f1faff,#ffffff); }
+        .advanced-management-panel .panel-title { color: #087eae; font-weight: 900; font-size: 15px; text-align: center; margin-bottom: 8px; }
+        .advanced-management-panel button { width: 100%; margin-top: 9px; }
+        .password-message { min-height: 20px; color: #d63031; font-size: 12px; text-align: center; margin-top: 8px; }
+        .password-input { width: 100%; margin-top: 8px; padding: 13px !important; background: #f8fafb !important; font-size: 16px !important; }
+    </style>
+</head>
+
+<body>
+    <header class="app-topbar" id="app-topbar">
+        <div class="topbar-main">
+            <div class="app-brand">
+                <div class="app-brand-icon">💳</div>
+                <div>
+                    <div class="app-brand-title">信用卡夾</div>
+                    <div class="app-brand-subtitle">卡片管理・消費紀錄・回饋整理</div>
+                </div>
+            </div>
+            <!-- 進階模式隱藏入口：請勿移除此按鈕或更換觸發位置。 -->
+            <button type="button" class="top-settings-btn" id="top-settings-btn" onclick="handleSettingsTap()" aria-label="設定">
+                <span style="font-size:17px">⚙️</span><span>設定</span>
+            </button>
+        </div>
+        <div class="topbar-meta">
+            <div id="backup-status">💾 本機資料尚未儲存</div>
+            <div id="mode-indicator" class="mode-indicator" aria-live="polite"></div>
+        </div>
+    </header>
+
+    <div class="controls">
+        <div class="flex-row" style="margin-bottom:9px">
+            <div class="search-wrap">
+                <span class="search-leading-icon">🔍</span>
+                <input type="text" id="search-input" oninput="renderCards(); updateSearchClearButton();" placeholder="搜尋卡片名稱、銀行、持卡人、卡號或備註…" autocomplete="off" aria-label="搜尋信用卡">
+                <button type="button" id="search-clear-btn" class="search-clear-btn" onclick="clearCardSearch()" aria-label="清除搜尋">×</button>
+            </div>
+        </div>
+        <div class="status-filter-row" aria-label="卡片狀態篩選">
+            <button type="button" class="status-filter-btn active" data-status="all" onclick="setCardStatusFilter('all')">全部卡片</button>
+            <button type="button" class="status-filter-btn" data-status="active" onclick="setCardStatusFilter('active')">🟢 使用中</button>
+            <button type="button" class="status-filter-btn" data-status="cancelled" onclick="setCardStatusFilter('cancelled')">✂️ 已剪卡</button>
+        </div>
+        <div class="flex-row controls-filter-row">
+            <select id="filter-bank" onchange="renderCards()"><option value="All">全部銀行</option></select>
+            <select id="filter-holder" onchange="renderCards()">
+                <option value="All">全部持卡人</option>
+                <option value="宏和">宏和</option>
+                <option value="瑋淨">瑋淨</option>
+            </select>
+            <button class="btn-outline" onclick="toggleView()" id="view-toggle-btn" style="white-space:nowrap">📋 清單</button>
+        </div>
+        <div class="flex-row" style="margin-bottom:10px">
+            <button class="btn-primary" style="flex:1" onclick="openModal()">➕ 新增卡片</button>
+        </div>
+        <!-- 安裝按鈕：若已安裝，CSS 會直接將此區塊 display:none -->
+        <div class="flex-row" style="margin-bottom:0" id="install-btn-container">
+            <button id="install-top-btn" class="btn-install pulse-animation" style="flex:1;display:flex;justify-content:center;align-items:center;gap:8px;font-size:15px;padding:12px" onclick="handleInstallClick()">
+                <span style="font-size:18px">📱</span> <span style="letter-spacing:1px">安裝為桌面 APP (離線使用)</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="card-stats"></div>
+    <div id="card-container" class="list-view"></div>
+
+    <!-- 系統設定 Modal -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-header">
+            <h3 style="margin:0">程式設定</h3>
+            <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closeSettings()">✖</button>
+        </div>
+        
+        <div class="form-group" style="margin-top:10px">
+            <label style="display:block; font-size:18px; font-weight:900; text-align:center; color:#7f8fa6; margin-bottom: 10px;">資料備份還原</label>
+            
+            <div id="cloud-info" style="display:none">
+                <div style="text-align: center; font-size: 13px; color: #95a5a6; margin-bottom: 5px;" id="cloud-last-time">
+                    ☁️ 最新雲端備份：尚未備份
+                </div>
+                <div class="backup-grid" id="cloud-actions">
+                    <button class="btn-grid btn-c-bak" id="btn-cloud-backup" onclick="cloudBackup()">☁️ 雲端備份</button>
+                    <button class="btn-grid btn-c-res" id="btn-cloud-restore" onclick="cloudRestore()">🔄 雲端還原</button>
+                </div>
+            </div>
+
+            <div class="backup-grid" id="local-backup-actions">
+                <button class="btn-grid btn-l-bak" onclick="exportData('json')">📥 本機備份</button>
+                <button class="btn-grid btn-l-res" onclick="document.getElementById('import-file').click()">📤 本機還原</button>
+            </div>
+            
+            <div style="text-align:center; margin-top:15px;">
+                <button class="btn-outline" style="box-shadow:0 3px 0 var(--primary)" onclick="exportData('txt')">📄 匯出純文字清單 (TXT)</button>
+            </div>
+
+            <div id="advanced-management-panel" class="advanced-management-panel" style="display:none">
+                <div class="panel-title">🔐 進階模式管理</div>
+                <div style="font-size:12px;color:#718096;text-align:center;line-height:1.5">此裝置已通過雲端密碼驗證，雲端備份與還原功能已啟用。</div>
+                <button type="button" class="btn-outline" onclick="openChangeAdvancedPasswordModal()">🔑 修改進階模式密碼</button>
+                <button type="button" class="btn-danger" onclick="closeAdvancedMode()">離開進階模式</button>
+            </div>
+
+            <!-- 隱藏的還原檔案輸入 -->
+            <input type="file" id="import-file" accept=".json" onchange="importData(event)" style="display:none;">
+        </div>
+    </div>
+
+    <!-- 進階模式密碼驗證：密碼只送往共用 GAS，不寫入本機儲存。 -->
+    <div id="advanced-password-modal" class="popup-modal">
+        <div class="popup-content" style="max-width:360px">
+            <div class="modal-header" style="padding:15px 20px;border-radius:0;flex-shrink:0">
+                <h4 style="margin:0;font-size:18px">🔐 進階模式驗證</h4>
+                <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closePopupModal('advanced-password-modal')">✖</button>
+            </div>
+            <div style="padding:20px">
+                <div style="font-size:13px;color:#718096;line-height:1.6">請輸入信用卡夾專用的雲端進階模式密碼。首次使用請輸入系統提供的初始密碼；驗證成功後可在設定中修改。</div>
+                <input type="password" id="advanced-password-input" class="password-input" maxlength="64" autocomplete="current-password" placeholder="請輸入進階模式密碼">
+                <div id="advanced-password-message" class="password-message" aria-live="polite"></div>
+                <div style="display:flex;gap:10px;margin-top:10px">
+                    <button type="button" class="btn-outline" style="flex:1" onclick="closePopupModal('advanced-password-modal')">取消</button>
+                    <button type="button" class="btn-primary" id="advanced-password-submit" style="flex:1" onclick="verifyAdvancedPassword()">驗證進入</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 修改雲端進階模式密碼 -->
+    <div id="advanced-password-change-modal" class="popup-modal">
+        <div class="popup-content" style="max-width:360px">
+            <div class="modal-header" style="padding:15px 20px;border-radius:0;flex-shrink:0">
+                <h4 style="margin:0;font-size:18px">🔑 修改進階模式密碼</h4>
+                <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closePopupModal('advanced-password-change-modal')">✖</button>
+            </div>
+            <div style="padding:20px">
+                <label for="advanced-current-password" style="font-size:13px;font-weight:700;color:#34495e">目前密碼</label>
+                <input type="password" id="advanced-current-password" class="password-input" maxlength="64" autocomplete="current-password" placeholder="輸入目前密碼">
+                <label for="advanced-new-password" style="display:block;margin-top:12px;font-size:13px;font-weight:700;color:#34495e">新密碼（最多 64 個字元）</label>
+                <input type="password" id="advanced-new-password" class="password-input" maxlength="64" autocomplete="new-password" placeholder="輸入新密碼">
+                <div id="advanced-password-change-message" class="password-message" aria-live="polite"></div>
+                <div style="display:flex;gap:10px;margin-top:10px">
+                    <button type="button" class="btn-outline" style="flex:1" onclick="closePopupModal('advanced-password-change-modal')">取消</button>
+                    <button type="button" class="btn-primary" id="advanced-password-change-submit" style="flex:1" onclick="submitAdvancedPasswordChange()">確認修改</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 智慧型安裝教學 Modal -->
+    <div id="install-modal" class="popup-modal">
+        <div class="popup-content" style="max-width:320px">
+            <div class="modal-header" style="padding:15px 20px;border-radius:0">
+                <h4 style="margin:0;font-size:18px">📱 安裝成手機 APP</h4>
+                <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closePopupModal('install-modal')">✖</button>
+            </div>
+            <div style="padding:20px;background:#fdfdfd;line-height:1.6;color:#2c3e50;font-size:15px">
+                <p style="margin-top:0;font-size:14px;color:#7f8c8d">因系統限制未自動跳出提示，請依照下方步驟手動加入主畫面：</p>
+                
+                <!-- iOS 教學 (透過JS控制顯示隱藏) -->
+                <div id="guide-ios" style="display:none; background:#f4f6f8;padding:12px;border-radius:10px;margin-bottom:15px;border-left:4px solid #00A8E8;box-shadow:0 2px 5px rgba(0,0,0,.02)">
+                    <strong style="display:block;margin-bottom:5px;color:#34495e">🍎 蘋果 iOS (Safari)</strong>
+                    1. 點選瀏覽器下方的「分享」圖示 <span style="font-size:18px">📤</span><br>
+                    2. 往下滑動，點選<strong>「加入主畫面」</strong><span style="font-size:18px">➕</span>
+                </div>
+                
+                <!-- Android/PC 教學 (透過JS控制顯示隱藏) -->
+                <div id="guide-android" style="display:none; background:#f4f6f8;padding:12px;border-radius:10px;border-left:4px solid #2ecc71;box-shadow:0 2px 5px rgba(0,0,0,.02)">
+                    <strong style="display:block;margin-bottom:5px;color:#34495e">🤖 安卓 / 其他 (Chrome)</strong>
+                    1. 點選瀏覽器右上角的「選單」圖示 <span style="font-size:18px">⋮</span><br>
+                    2. 點選<strong>「加到主畫面」</strong>或<strong>「安裝應用程式」</strong>
+                </div>
+
+                <button class="btn-primary" style="width:100%;margin-top:15px;padding:12px;box-shadow:0 3px 0 #005f8d" onclick="closePopupModal('install-modal')">我知道了</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 備註 Modal -->
+    <div id="view-note-modal" class="popup-modal">
+        <div class="popup-content">
+            <div class="modal-header" style="padding:15px 20px;border-radius:0;flex-shrink:0">
+                <h4 style="margin:0;font-size:18px" id="view-note-title">卡片備註</h4>
+                <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closePopupModal('view-note-modal')">✖</button>
+            </div>
+            <div id="view-note-content" style="padding:25px;color:#2c3e50;line-height:1.6;white-space:pre-wrap;word-break:break-all;overflow-y:auto;font-size:15px"></div>
+        </div>
+    </div>
+
+    <!-- 記帳 Modal -->
+    <div id="expense-modal" class="popup-modal">
+        <div class="popup-content">
+            <div class="modal-header" style="padding:15px 20px;border-radius:0;flex-shrink:0">
+                <h4 style="margin:0;font-size:18px" id="expense-title">記帳與明細</h4>
+                <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closePopupModal('expense-modal')">✖</button>
+            </div>
+            <div style="padding:20px;flex-shrink:0;border-bottom:1px solid #eee;background:#fcfcfc">
+                <input type="hidden" id="expense-card-id">
+                <input type="hidden" id="editing-expense-id">
+                <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
+                    <div style="flex:2;position:relative;display:flex;align-items:center">
+                        <input type="text" id="expense-amount" oninput="handleInput(this)" placeholder="輸入金額" style="width:100%;padding:12px 12px 12px 45px;font-size:20px;font-weight:700;color:var(--primary-dark);text-align:right">
+                        <span onclick="openKeypad('expense-amount')" style="position:absolute;left:8px;cursor:pointer;z-index:10;font-size:18px;padding:6px;border-radius:8px;background:rgba(0,159,227,.1)">⌨️</span>
+                    </div>
+                    <button class="btn-primary" id="btn-save-expense" style="flex:1;padding:12px;box-shadow:0 3px 0 #005f8d" onclick="saveExpense()">💾 儲存</button>
+                </div>
+                <input type="text" id="expense-note" placeholder="新增備註 (選填)" style="width:100%;padding:10px;font-size:14px;background:#fff">
+            </div>
+            <div style="padding:10px 20px;background:#f4f6f8;font-size:13px;font-weight:700;color:#7f8c8d;display:flex;justify-content:space-between">
+                <span>本期明細</span> <span id="expense-cycle-display" style="color:var(--primary-dark)"></span>
+            </div>
+            <div id="expense-list-container" style="padding:0 10px 20px 10px;overflow-y:auto;flex-grow:1"></div>
+        </div>
+    </div>
+
+    <!-- 到期日 Modal -->
+    <div id="expiry-modal" class="popup-modal">
+        <div class="popup-content" style="max-width:360px">
+            <div class="modal-header" style="padding:15px 20px;border-radius:0;flex-shrink:0">
+                <h4 style="margin:0;font-size:18px">選擇到期日</h4>
+                <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closePopupModal('expiry-modal')">✖</button>
+            </div>
+            <div style="padding:20px;background:#f4f6f8">
+                <div style="display:flex;gap:15px">
+                    <div style="flex:1">
+                        <div style="display:flex;justify-content:center;align-items:center;margin-bottom:10px;height:26px">
+                            <label style="font-weight:700;color:#34495e;margin:0">月份 (MM)</label>
+                        </div>
+                        <div id="expiry-month-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+                    </div>
+                    <div style="flex:1">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;height:26px">
+                            <button class="btn-outline" style="padding:2px 8px;font-size:14px;box-shadow:none;border-radius:6px" onclick="changeYearPage(-1)">◀</button>
+                            <label style="text-align:center;font-weight:700;color:#34495e;margin:0">年份 (YY)</label>
+                            <button class="btn-outline" style="padding:2px 8px;font-size:14px;box-shadow:none;border-radius:6px" onclick="changeYearPage(1)">▶</button>
+                        </div>
+                        <div id="expiry-year-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+                    </div>
+                </div>
+                <button class="btn-primary" style="width:100%;margin-top:20px;padding:14px;font-size:16px;box-shadow:0 4px 0 #005f8d" onclick="confirmExpiry()">✅ 確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 表單 Modal -->
+    <div id="form-modal" class="modal">
+        <div class="modal-header">
+            <h3 id="modal-title" style="margin:0">新增卡片</h3>
+            <button class="btn-danger" style="border-radius:50%;width:32px;height:32px;padding:0;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.2)" onclick="closeModal()">✖</button>
+        </div>
+        <input type="hidden" id="card-id">
+        <div class="form-group flex-row" style="padding:12px 20px 0 20px">
+            <div style="flex:2">
+                <label>卡片名稱 (自動辨識持卡人)</label>
+                <input type="text" id="card-name" placeholder="例如：宏和中信LINE Pay卡">
+            </div>
+            <div style="flex:1">
+                <label>卡片狀態</label>
+                <select id="card-status" style="font-weight:700">
+                    <option value="active">🟢 正常</option>
+                    <option value="cancelled">✂️ 已剪卡</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group flex-row" style="padding:0">
+            <div style="flex:1;padding:10px 20px 10px 20px">
+                <label>發卡銀行</label>
+                <select id="card-bank"></select>
+            </div>
+            <div style="flex:1;padding:10px 20px 10px 0">
+                <label>發卡組織</label>
+                <select id="card-org">
+                    <option value="VISA">VISA</option>
+                    <option value="MASTER">Mastercard</option>
+                    <option value="JCB">JCB</option>
+                    <option value="待查">待查</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>信用卡號 (16碼)</label>
+            <div style="position:relative;display:flex;align-items:center">
+                <input type="text" id="card-no" oninput="handleInput(this)" placeholder="輸入卡號" style="width:100%;padding-right:40px;letter-spacing:2px;font-family:monospace;font-size:18px">
+                <span onclick="openKeypad('card-no')" style="position:absolute;right:8px;cursor:pointer;z-index:10;font-size:18px;padding:6px;border-radius:8px;background:rgba(0,159,227,.1)">⌨️</span>
+            </div>
+        </div>
+        <div class="form-group flex-row" style="padding:0">
+            <div style="flex:1;padding:10px 20px 10px 20px">
+                <label>到期日 (MMYY)</label>
+                <div style="position:relative;display:flex;align-items:center">
+                    <input type="text" id="card-expiry" oninput="handleInput(this)" placeholder="例如: 1228" style="width:100%;padding-right:75px;font-family:monospace;font-size:18px">
+                    <span onclick="openKeypad('card-expiry')" style="position:absolute;right:42px;cursor:pointer;z-index:10;font-size:18px;padding:6px;border-radius:8px;background:rgba(0,159,227,.1)">⌨️</span>
+                    <span onclick="openExpiryPicker()" style="position:absolute;right:8px;cursor:pointer;z-index:10;font-size:18px;padding:6px;border-radius:8px;background:rgba(0,159,227,.1)">📅</span>
+                </div>
+            </div>
+            <div style="flex:1;padding:10px 20px 10px 0">
+                <label>驗證碼 (3碼)</label>
+                <div style="position:relative;display:flex;align-items:center">
+                    <input type="text" id="card-cvv" oninput="handleInput(this)" placeholder="例如: 123" style="width:100%;padding-right:40px;font-family:monospace;font-size:18px">
+                    <span onclick="openKeypad('card-cvv')" style="position:absolute;right:8px;cursor:pointer;z-index:10;font-size:18px;padding:6px;border-radius:8px;background:rgba(0,159,227,.1)">⌨️</span>
+                </div>
+            </div>
+        </div>
+        <div class="form-group reward-section">
+            <label style="color:var(--primary-dark);font-size:15px">💰 結帳與回饋規則</label>
+            <div style="display:flex;gap:10px;margin-bottom:12px;background:#fff;padding:12px;border-radius:10px;box-shadow:0 2px 5px rgba(0,0,0,.02)">
+                <div style="flex:1">
+                    <label style="font-size:12px;color:#7f8c8d;font-weight:700">回饋結算帳單月</label>
+                    <select id="card-cycle-type" onchange="toggleBillingDay()" style="padding:8px;font-size:13px">
+                        <option value="monthly">每月曆月 (1號~月底)</option>
+                        <option value="billing">自訂帳單月結帳日</option>
+                    </select>
+                </div>
+                <div style="flex:1;display:none" id="billing-day-container">
+                    <label style="font-size:12px;color:#7f8c8d;font-weight:700">帳單結帳日 (號)</label>
+                    <input type="number" id="card-billing-day" min="1" max="31" placeholder="例如: 15" style="padding:8px;font-size:13px">
+                </div>
+            </div>
+            <span style="font-size:12px;color:#7f8c8d;display:block;margin-bottom:8px;font-weight:700">設定階梯式回饋級距</span>
+            <div id="tiers-container"></div>
+            <button class="btn-outline" style="width:100%;margin-top:10px;padding:10px;border-style:dashed;box-shadow:none;background:0 0" onclick="addTier(event)">➕ 新增回饋級距</button>
+        </div>
+        <div class="form-group flex-row" style="padding:0">
+            <div style="flex:1;padding:10px 20px 10px 20px">
+                <label>票證類型</label>
+                <select id="card-etype">
+                    <option value="無">無</option>
+                    <option value="悠遊卡">悠遊卡</option>
+                    <option value="一卡通">一卡通</option>
+                    <option value="iCash">iCash</option>
+                </select>
+            </div>
+            <div style="flex:2;padding:10px 20px 10px 0">
+                <label>票證號碼 (16碼)</label>
+                <div style="position:relative;display:flex;align-items:center">
+                    <input type="text" id="card-eticket" oninput="handleInput(this)" placeholder="若無可留白" style="width:100%;padding-right:40px;font-family:monospace">
+                    <span onclick="openKeypad('card-eticket')" style="position:absolute;right:8px;cursor:pointer;z-index:10;font-size:18px;padding:6px;border-radius:8px;background:rgba(0,159,227,.1)">⌨️</span>
+                </div>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>備註</label>
+            <textarea id="card-note" rows="3" placeholder="可輸入備註、網銀網址..."></textarea>
+        </div>
+        <div class="form-group flex-row" style="margin-top:10px">
+            <button class="btn-primary" style="flex:2;padding:14px;font-size:16px;box-shadow:0 4px 0 #005f8d" onclick="saveCard()">💾 儲存並備份</button>
+            <button id="btn-delete" class="btn-danger" style="display:none;flex:1;box-shadow:0 4px 0 #c0392b" onclick="deleteCard()">🗑️ 完全刪除</button>
+        </div>
+    </div>
+
+    <!-- 虛擬數字鍵盤 -->
+    <div id="virtual-keypad">
+        <button class="key" onclick="keyPress('1')">1</button>
+        <button class="key" onclick="keyPress('2')">2</button>
+        <button class="key" onclick="keyPress('3')">3</button>
+        <button class="key" onclick="keyPress('4')">4</button>
+        <button class="key" onclick="keyPress('5')">5</button>
+        <button class="key" onclick="keyPress('6')">6</button>
+        <button class="key" onclick="keyPress('7')">7</button>
+        <button class="key" onclick="keyPress('8')">8</button>
+        <button class="key" onclick="keyPress('9')">9</button>
+        <button class="key key-action" onclick="keyPress('clear')">清除</button>
+        <button class="key" onclick="keyPress('0')">0</button>
+        <button class="key key-action" onclick="keyPress('del')">刪除</button>
+        <button class="key key-close" onclick="closeKeypad()">⬇️ 下收鍵盤</button>
+    </div>
+
+    <script>
+        let deferredPrompt = null;
+        
+        // 【核心功能】全新狀態機路由：精確掌握每一層彈窗與歷史
+        history.replaceState({ step: 0, type: 'base' }, '');
+        history.pushState({ step: 1, type: 'main', id: Date.now() }, '');
+        let currentStep = 1;
+        let activeModalsStack = []; // 紀錄開啟中的彈窗與其所在的階層
+        let exitTimer = null; // 用於雙擊退出的計時器
+
+        // 系統返回鍵監聽核心邏輯
+        window.addEventListener('popstate', function(event) {
+            const state = event.state;
+            if (!state) return;
+
+            currentStep = state.step || 1;
+
+            if (state.type === 'base') {
+                // 【完美退出解法】PWA 無法透過 JS 強制關閉，改用業界標準「雙擊返回」
+                showToast("再按一次返回鍵退出程式");
+                
+                // 2 秒內如果沒有按第二次返回，代表使用者「取消退出」
+                // 我們就重新把狀態推回 main，完美鎖定，下次按返回還是會出現提示
+                exitTimer = setTimeout(() => {
+                    history.pushState({ step: 1, type: 'main', id: Date.now() }, '');
+                    currentStep = 1;
+                }, 2000);
+            } else if (state.type === 'main') {
+                // 退回主畫面：確保所有彈窗與鍵盤確實關閉
+                clearTimeout(exitTimer);
+                closeAllModals();
+            } else if (state.type === 'modal') {
+                // 退回某層彈窗：關閉所有比這層「更高層」的彈窗與鍵盤
+                hideModalsAboveStep(state.step);
+            } else if (state.type === 'keypad') {
+                // 虛擬鍵盤層 (不需要特別處理，交由隱藏邏輯處理)
+            }
+        });
+
+        // 底部 Toast 提示訊息功能
+        function showToast(msg) {
+            let toast = document.getElementById('app-toast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'app-toast';
+                toast.style.cssText = 'position:fixed; bottom:120px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.7); color:#fff; padding:12px 24px; border-radius:24px; font-size:14px; font-weight:bold; z-index:9999; opacity:0; transition:opacity 0.3s; pointer-events:none; box-shadow:0 4px 10px rgba(0,0,0,0.2); letter-spacing:1px; white-space:nowrap;';
+                document.body.appendChild(toast);
+            }
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+        }
+
+        // 打開彈窗：向歷史推入一個新階層
+        function trackModalOpen(modalId) {
+            document.getElementById(modalId).style.display = (modalId === 'form-modal' || modalId === 'settings-modal') ? 'block' : 'flex';
+            currentStep++;
+            history.pushState({ step: currentStep, type: 'modal', modalId: modalId }, '');
+            activeModalsStack.push({ id: modalId, step: currentStep });
+        }
+
+        // 關閉彈窗：精準回退歷史層級
+        function trackModalClose(modalId) {
+            document.getElementById(modalId).style.display = 'none'; // 先關閉畫面
+            
+            const index = activeModalsStack.findIndex(m => m.id === modalId);
+            if (index > -1) {
+                const target = activeModalsStack[index];
+                const stepsToGoBack = currentStep - (target.step - 1);
+                
+                activeModalsStack.splice(index, 1); // 立即移出陣列防連點
+                
+                // 驅動瀏覽器往回跳轉指定的層數 (這會觸發 popstate，自動解開鍵盤或其他疊層)
+                if (stepsToGoBack > 0) history.go(-stepsToGoBack);
+            }
+        }
+
+        // 僅處理 DOM 畫面的鍵盤關閉
+        function closeKeypadDOMOnly() {
+            if (activeInputId) {
+                const el = document.getElementById(activeInputId);
+                if (el) { el.removeAttribute('inputmode'); el.classList.remove('keypad-active'); }
+            }
+            activeInputId = null; 
+            document.getElementById('virtual-keypad').style.display = 'none';
+        }
+
+        // 當由系統返回鍵觸發時，同步關閉畫面上的多餘彈窗
+        function hideModalsAboveStep(step) {
+            const toClose = activeModalsStack.filter(m => m.step > step);
+            toClose.forEach(m => {
+                const el = document.getElementById(m.id);
+                if (el) el.style.display = 'none';
+            });
+            activeModalsStack = activeModalsStack.filter(m => m.step <= step);
+            closeKeypadDOMOnly(); // 只要有退層，鍵盤一律收合
+        }
+
+        function closeAllModals() {
+            activeModalsStack.forEach(m => {
+                const el = document.getElementById(m.id);
+                if (el) el.style.display = 'none';
+            });
+            activeModalsStack = [];
+            closeKeypadDOMOnly();
+        }
+
+        // 【駭客級別】單檔 PWA 註冊與路徑清理
+        function setupPWA() {
+            let iconUrl = "icon.png";
+            try {
+                const isVirtual = window.location.href.startsWith('blob:') || window.location.href.startsWith('data:');
+                iconUrl = new URL("icon.png", isVirtual ? window.location.origin + '/' : window.location.href).href;
+            } catch (e) { }
+            
+            const m = {
+                name: "信用卡夾", short_name: "信用卡夾", display: "standalone",
+                background_color: "#f4f6f8", theme_color: "#333333",
+                icons: [
+                    { src: iconUrl, sizes: "192x192 512x512", type: "image/png", purpose: "any maskable" },
+                    { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23009FE3'/%3E%3Ctext x='50' y='65' font-size='50' font-weight='bold' font-family='sans-serif' text-anchor='middle' fill='%23ffffff'%3E卡%3C/text%3E%3C/svg%3E", sizes: "512x512", type: "image/svg+xml" }
+                ],
+                start_url: window.location.href
+            };
+            
+            const l = document.createElement('link'); l.rel = 'manifest';
+            l.href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/json' }));
+            document.head.appendChild(l);
+            
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register(
+                    URL.createObjectURL(new Blob([`self.addEventListener('fetch', e => e.respondWith(fetch(e.request).then(r => caches.open('cc-pwa').then(c => { c.put(e.request, r.clone()); return r; })).catch(() => caches.match(e.request))));`], { type: 'application/javascript' }))
+                ).catch(console.log);
+            }
+        }
+        setupPWA();
+
+        const BANKS = ["中信", "國泰", "台新", "永豐", "遠東", "華南", "聯邦", "樂天", "富邦", "玉山", "彰化", "元大", "新光", "凱基", "第一", "星展", "LINEBank", "匯豐", "台銀", "土銀", "合庫", "兆豐", "台企銀", "上海", "渣打", "王道", "將來", "高雄", "台中", "安泰", "板信", "陽信", "華泰"];
+        let cards = JSON.parse(localStorage.getItem('creditCards')) || [];
+        let isListView = true;
+        let currentCardStatusFilter = 'all';
+        let activeInputId = null;
+        let currentEditingTiers = [];
+        let tempSelectedMonth = '', tempSelectedYear = '', currentYearPageStart = 0;
+
+        // 👇 新增的雲端備份變數
+        const GAS_URL = 'https://script.google.com/macros/s/AKfycbxK7A4wZSgzSTlj_uJZQEBgio0p6-X40jcxBY22VbDnbjqD3NlzMh_kVwEHOCv7Il_rTA/exec';
+        let isCloudSyncing = false;
+        let cloudBackupTimer = null;
+        let cloudRequestController = null;
+
+        // 一般模式為預設；只有雲端密碼驗證成功才會寫入此裝置的模式旗標。
+        const ADVANCED_MODE_STORAGE_KEY = 'CreditCardApp_AdvancedMode_CloudVerified';
+        let isAdvancedMode = localStorage.getItem(ADVANCED_MODE_STORAGE_KEY) === 'true';
+        let settingsTapCount = 0;
+        let settingsLastTapAt = 0;
+        let settingsTapResetTimer = null;
+        let isPasswordVerifying = false;
+        let isPasswordChanging = false;
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault(); deferredPrompt = e;
+            const btn = document.getElementById('install-top-btn');
+            if (btn) btn.classList.add('pulse-animation');
+        });
+
+        function handleInstallClick() {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then((choiceResult) => {
+                    if (choiceResult.outcome === 'accepted') {
+                        document.getElementById('install-btn-container').style.display = 'none';
+                    }
+                    deferredPrompt = null;
+                    document.getElementById('install-top-btn').classList.remove('pulse-animation');
+                });
+            } else {
+                const isIOS = (/iPad|iPhone|iPod/.test(navigator.userAgent)) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                document.getElementById('guide-ios').style.display = isIOS ? 'block' : 'none';
+                document.getElementById('guide-android').style.display = isIOS ? 'none' : 'block';
+                trackModalOpen('install-modal');
+            }
+        }
+
+        window.addEventListener('appinstalled', () => {
+            const container = document.getElementById('install-btn-container');
+            if (container) container.style.display = 'none';
+        });
+
+        function syncTopbarHeight() {
+            const topbar = document.getElementById('app-topbar');
+            if (!topbar) return;
+            document.documentElement.style.setProperty('--app-topbar-height', Math.ceil(topbar.getBoundingClientRect().height) + 'px');
+        }
+
+        function applyModeUI() {
+            isAdvancedMode = localStorage.getItem(ADVANCED_MODE_STORAGE_KEY) === 'true';
+            const cloudInfo = document.getElementById('cloud-info');
+            const cloudActions = document.getElementById('cloud-actions');
+            const panel = document.getElementById('advanced-management-panel');
+            const indicator = document.getElementById('mode-indicator');
+            if (cloudInfo) cloudInfo.style.display = isAdvancedMode ? '' : 'none';
+            if (cloudActions) cloudActions.style.display = isAdvancedMode ? '' : 'none';
+            if (panel) panel.style.display = isAdvancedMode ? '' : 'none';
+            if (indicator) {
+                // 只有啟用進階模式時才顯示標籤；一般模式不顯示任何模式文字。
+                indicator.style.display = isAdvancedMode ? 'inline-flex' : 'none';
+                indicator.textContent = '進階模式';
+                indicator.classList.toggle('advanced', isAdvancedMode);
+            }
+        }
+
+        function updateSearchClearButton() {
+            const input = document.getElementById('search-input');
+            const button = document.getElementById('search-clear-btn');
+            if (button) button.style.display = input && input.value ? 'block' : 'none';
+        }
+
+        function clearCardSearch() {
+            const input = document.getElementById('search-input');
+            if (!input) return;
+            input.value = '';
+            renderCards();
+            updateSearchClearButton();
+            input.focus();
+        }
+
+        function setCardStatusFilter(filter) {
+            currentCardStatusFilter = ['all', 'active', 'cancelled'].includes(filter) ? filter : 'all';
+            document.querySelectorAll('.status-filter-btn').forEach(button => {
+                button.classList.toggle('active', button.dataset.status === currentCardStatusFilter);
+            });
+            renderCards();
+        }
+
+        // 方案 A：第一次點擊開啟設定並計為第 1 次；設定畫面開啟時仍可點相同頂部按鈕。
+        // 相鄰點擊間隔不得超過 2.5 秒；只有這顆按鈕會累計次數。
+        function handleSettingsTap() {
+            const now = Date.now();
+            if (!settingsLastTapAt || now - settingsLastTapAt > 2500) settingsTapCount = 0;
+            settingsLastTapAt = now;
+            settingsTapCount++;
+            clearTimeout(settingsTapResetTimer);
+            settingsTapResetTimer = setTimeout(() => {
+                settingsTapCount = 0;
+                settingsLastTapAt = 0;
+            }, 2500);
+
+            if (settingsTapCount === 1) {
+                if (document.getElementById('settings-modal').style.display !== 'block') openSettings();
+                return;
+            }
+            if (settingsTapCount >= 5) {
+                settingsTapCount = 0;
+                settingsLastTapAt = 0;
+                clearTimeout(settingsTapResetTimer);
+                openAdvancedPasswordModal();
+            }
+        }
+
+        function openAdvancedPasswordModal() {
+            const input = document.getElementById('advanced-password-input');
+            const message = document.getElementById('advanced-password-message');
+            if (input) input.value = '';
+            if (message) message.textContent = '';
+            trackModalOpen('advanced-password-modal');
+            setTimeout(() => { if (input) input.focus(); }, 100);
+        }
+
+        async function postGASAction(payload, label) {
+            const response = await fetch(GAS_URL, {
+                redirect: 'follow',
+                method: 'POST',
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error(`HTTP 狀態碼 ${response.status}`);
+            const rawText = await response.text();
+            let result;
+            try { result = JSON.parse(rawText); }
+            catch (e) { throw new Error('GAS 回應不是 JSON 格式，請確認共用 GAS 已重新部署。'); }
+            if (!result || result.status !== 'success') throw new Error(result && result.message ? result.message : (label + '失敗'));
+            return result;
+        }
+
+        async function verifyAdvancedPassword() {
+            if (isPasswordVerifying) return;
+            const input = document.getElementById('advanced-password-input');
+            const message = document.getElementById('advanced-password-message');
+            const button = document.getElementById('advanced-password-submit');
+            const password = input ? input.value : '';
+            if (!password) { if (message) message.textContent = '請先輸入密碼。'; return; }
+            isPasswordVerifying = true;
+            if (button) { button.disabled = true; button.textContent = '驗證中…'; }
+            if (message) message.textContent = '';
+            try {
+                await postGASAction({ action: 'creditcard_password_verify', password }, '密碼驗證');
+                // 只有伺服器回傳 success 才能啟用進階模式；絕不在本機保存密碼。
+                localStorage.setItem(ADVANCED_MODE_STORAGE_KEY, 'true');
+                applyModeUI();
+                closePopupModal('advanced-password-modal');
+                showToast('已通過驗證，進階模式已開啟');
+            } catch (error) {
+                if (message) message.textContent = error.message || '驗證失敗，請稍後再試。';
+            } finally {
+                isPasswordVerifying = false;
+                if (button) { button.disabled = false; button.textContent = '驗證進入'; }
+            }
+        }
+
+        function openChangeAdvancedPasswordModal() {
+            if (!isAdvancedMode) return;
+            ['advanced-current-password', 'advanced-new-password'].forEach(id => {
+                const el = document.getElementById(id); if (el) el.value = '';
+            });
+            const message = document.getElementById('advanced-password-change-message');
+            if (message) message.textContent = '';
+            trackModalOpen('advanced-password-change-modal');
+        }
+
+        async function submitAdvancedPasswordChange() {
+            if (!isAdvancedMode || isPasswordChanging) return;
+            const current = document.getElementById('advanced-current-password').value;
+            const next = document.getElementById('advanced-new-password').value;
+            const message = document.getElementById('advanced-password-change-message');
+            const button = document.getElementById('advanced-password-change-submit');
+            if (!current || !next.trim()) { if (message) message.textContent = '目前密碼與新密碼都必須填寫。'; return; }
+            if (next.length > 64) { if (message) message.textContent = '新密碼最多 64 個字元。'; return; }
+            isPasswordChanging = true;
+            if (button) { button.disabled = true; button.textContent = '修改中…'; }
+            if (message) message.textContent = '';
+            try {
+                await postGASAction({ action: 'creditcard_password_change', currentPassword: current, newPassword: next }, '密碼修改');
+                closePopupModal('advanced-password-change-modal');
+                alert('✅ 信用卡夾的雲端進階模式密碼已修改。');
+            } catch (error) {
+                if (message) message.textContent = error.message || '修改失敗，請稍後再試。';
+            } finally {
+                isPasswordChanging = false;
+                if (button) { button.disabled = false; button.textContent = '確認修改'; }
+            }
+        }
+
+        function closeAdvancedMode() {
+            if (!isAdvancedMode) return;
+            if (!confirm('確定要離開進階模式嗎？\n\n離開後將隱藏雲端備份與還原功能，並停止後續自動雲端備份。本機卡片資料與雲端備份檔都會保留。')) return;
+            localStorage.removeItem(ADVANCED_MODE_STORAGE_KEY);
+            clearTimeout(cloudBackupTimer);
+            cloudBackupTimer = null;
+            // 若目前仍有雲端請求，嘗試取消尚未完成的瀏覽器請求。
+            if (cloudRequestController) {
+                try { cloudRequestController.abort(); } catch (e) {}
+                cloudRequestController = null;
+            }
+            isCloudSyncing = false;
+            applyModeUI();
+            showToast('已切換回一般模式');
+        }
+
+        window.addEventListener('resize', syncTopbarHeight);
+
+        window.onload = () => {
+            applyModeUI();
+            syncTopbarHeight();
+            updateSearchClearButton();
+            const bankOptsHTML = BANKS.map(b => `<option value="${b}">${b}</option>`).join('');
+            document.getElementById('card-bank').innerHTML += bankOptsHTML;
+            document.getElementById('filter-bank').innerHTML += bankOptsHTML;
+            
+            if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+                const container = document.getElementById('install-btn-container');
+                if (container) container.style.display = 'none';
+            }
+            
+            let migrated = false;
+            cards.forEach(card => {
+                if (card.bank === '中國信託') { card.bank = '中信'; migrated = true; }
+                if (card.bank === '國泰世華') { card.bank = '國泰'; migrated = true; }
+                if (!card.status) { card.status = 'active'; migrated = true; }
+                if (!card.org) { card.org = '待查'; migrated = true; } 
+                if (!card.expenses) { card.expenses = []; migrated = true; }
+                if (card.currentSpend !== undefined && card.expenses.length === 0) {
+                    card.expenses.push({ id: generateId(), timestamp: Date.now(), amount: card.currentSpend, note: '期初結轉' });
+                    migrated = true;
+                }
+                delete card.currentSpend;
+            });
+            if (migrated) saveAndBackup();
+            
+            updateBackupStatus(localStorage.getItem('lastBackupTime'));
+            
+            // 👇 初始化顯示雲端備份時間
+            const cloudLast = localStorage.getItem('CloudLastBackupTime');
+            const cloudTimeDisplay = document.getElementById('cloud-last-time');
+            if (cloudTimeDisplay) cloudTimeDisplay.innerText = '☁️ 最新雲端備份：' + (cloudLast || '尚未備份');
+
+            renderCards();
+        };
+
+        const padNum = (n) => n.toString().padStart(2, '0');
+        const formatMoney = (num) => Number(num).toLocaleString('en-US');
+        const formatCC = (num) => num ? num.replace(/(.{4})/g, '$1-').replace(/-$/, '') : '';
+        const formatExpiryDisplay = (num) => num && num.length === 4 ? `${num.substring(0, 2)}/${num.substring(2, 4)}` : num;
+        const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
+        
+        const getTimestampStr = () => {
+            const d = new Date();
+            return `${d.getFullYear()}${padNum(d.getMonth() + 1)}${padNum(d.getDate())}_${padNum(d.getHours())}${padNum(d.getMinutes())}`;
+        };
+        
+        const formatDate = (ts) => {
+            const d = new Date(ts);
+            return `${d.getFullYear()}/${padNum(d.getMonth() + 1)}/${padNum(d.getDate())} ${padNum(d.getHours())}:${padNum(d.getMinutes())}`;
+        };
+        
+        const detectHolder = (name) => {
+            if (name.includes('宏和')) return '宏和';
+            if (name.includes('瑋淨')) return '瑋淨';
+            return '其他';
+        };
+
+        function linkify(text) {
+            if (!text) return '';
+            return text.replace(/(\b(https?|ftp|file):\/\/[-A-Z0-9+&@#\/%?=~_|!:,.;]*[-A-Z0-9+&@#\/%=~_|])/ig, url => `<a href="${url}" target="_blank" style="color: #ffdd59; text-decoration: underline; font-weight: bold;">${url}</a>`);
+        }
+
+        function getCardData(id) {
+            const index = cards.findIndex(c => c.id === id);
+            return index > -1 ? { card: cards[index], index } : null;
+        }
+
+        function performCopy(text, event) {
+            if (event) event.stopPropagation();
+            const tempTextArea = document.createElement("textarea");
+            tempTextArea.value = text;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            try { document.execCommand('copy'); } catch (err) {}
+            document.body.removeChild(tempTextArea);
+        }
+
+        const copyText = (text, event) => performCopy(text, event);
+        const copyAll = (no, exp, cvv, event) => performCopy(`${no} ${exp} ${cvv}`, event);
+
+        function getCycleInfo(card) {
+            const now = new Date();
+            const y = now.getFullYear(), m = now.getMonth();
+            if ((card.cycleType || 'monthly') === 'monthly') {
+                return { start: new Date(y, m, 1), end: new Date(y, m + 1, 0, 23, 59, 59, 999) };
+            }
+            const bDay = parseInt(card.billingDay) || 1;
+            return now.getDate() <= bDay ? 
+                { start: new Date(y, m - 1, bDay + 1), end: new Date(y, m, bDay, 23, 59, 59, 999) } : 
+                { start: new Date(y, m, bDay + 1), end: new Date(y, m + 1, bDay, 23, 59, 59, 999) };
+        }
+
+        function calculateCurrentSpend(card, cycle = getCycleInfo(card)) {
+            if (!card.expenses || card.expenses.length === 0) return 0;
+            return card.expenses.filter(e => e.timestamp >= cycle.start.getTime() && e.timestamp <= cycle.end.getTime()).reduce((sum, e) => sum + e.amount, 0);
+        }
+
+        function calculateReward(spend, tiers) {
+            if (!tiers || tiers.length === 0) return { reward: 0, maxLimit: null };
+            let sorted = [...tiers].sort((a, b) => (a.limit === null ? Infinity : a.limit) - (b.limit === null ? Infinity : b.limit));
+            let reward = 0, previousLimit = 0;
+            for (let tier of sorted) {
+                let currentLimit = tier.limit === null ? Infinity : tier.limit;
+                let spendInTier = Math.max(0, Math.min(spend - previousLimit, currentLimit - previousLimit));
+                reward += spendInTier * (tier.rate / 100);
+                previousLimit = currentLimit;
+                if (spend <= previousLimit) break;
+            }
+            return { reward: Math.round(reward), maxLimit: sorted[sorted.length - 1].limit };
+        }
+
+        function renderCards() {
+            const container = document.getElementById('card-container');
+            const filterB = document.getElementById('filter-bank').value;
+            const filterH = document.getElementById('filter-holder').value;
+            
+            const searchInputEl = document.getElementById('search-input');
+            const searchTerm = searchInputEl ? searchInputEl.value.toLowerCase() : '';
+            const searchCleanNum = searchTerm.replace(/\D/g, ''); 
+
+            container.innerHTML = '';
+            
+            let filtered = cards.filter(c => {
+                if (!((filterB === 'All' || c.bank === filterB) && (filterH === 'All' || c.holder === filterH))) return false;
+                const cardStatus = c.status || 'active';
+                if (currentCardStatusFilter === 'active' && cardStatus !== 'active') return false;
+                if (currentCardStatusFilter === 'cancelled' && cardStatus !== 'cancelled') return false;
+                if (searchTerm === '') return true;
+
+                const t = (c.name||'') + (c.bank||'') + (c.holder||'') + (c.org||'') + (c.note||'');
+                if (t.toLowerCase().includes(searchTerm)) return true;
+
+                const numSearch = searchCleanNum !== '' && ( ((c.no||'').replace(/\D/g, '').includes(searchCleanNum)) || ((c.eticket||'').replace(/\D/g, '').includes(searchCleanNum)) );
+                return numSearch;
+            });
+            
+            filtered.sort((a, b) => (a.status || 'active') === (b.status || 'active') ? 0 : ((a.status || 'active') === 'active' ? -1 : 1));
+            
+            document.getElementById('card-stats').innerHTML = `<span>💳 共計: ${filtered.length} 張</span><span>🟢 有效: ${filtered.filter(c => (c.status || 'active') === 'active').length} | ✂️ 已剪卡: ${filtered.filter(c => c.status === 'cancelled').length}</span>`;
+            
+            if (filtered.length === 0) {
+                container.innerHTML = '<div style="text-align:center; margin-top:60px; color:#7f8fa6; font-size:16px;">📭 目前沒有相符的卡片</div>';
+                return;
+            }
+            
+            container.className = isListView ? 'list-view' : 'stack-view';
+            
+            filtered.forEach((card, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'card-wrapper';
+                if (!isListView) { wrapper.style.top = `${index * 48}px`; wrapper.style.zIndex = index; }
+                
+                const isCancelled = card.status === 'cancelled';
+                const cycle = getCycleInfo(card);
+                const cycleStr = `${padNum(cycle.start.getMonth() + 1)}/${padNum(cycle.start.getDate())} - ${padNum(cycle.end.getMonth() + 1)}/${padNum(cycle.end.getDate())}`;
+                const currentSpend = calculateCurrentSpend(card, cycle);
+                
+                let spendHtml = '';
+                if (card.tiers && card.tiers.length > 0) {
+                    let rInfo = calculateReward(currentSpend, card.tiers);
+                    let percentage = rInfo.maxLimit === null ? 0 : Math.min(100, (currentSpend / rInfo.maxLimit) * 100);
+                    spendHtml = `<div style="margin-top: 15px; background: rgba(0,0,0,0.3); padding: 14px; border-radius: 12px; position: relative; z-index: 2;"><div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:5px; color:#d1d8e0;"><span>帳單月: ${cycleStr}</span></div><div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:10px;"><span>累積: <strong style="font-size:15px;">$${formatMoney(currentSpend)}</strong> / $${rInfo.maxLimit === null ? '無上限' : formatMoney(rInfo.maxLimit)}</span><span style="color:#ffd32a; font-weight:bold;">回饋: $${formatMoney(rInfo.reward)}</span></div>${rInfo.maxLimit !== null ? `<div style="width:100%; background:rgba(255,255,255,0.15); height:8px; border-radius:4px; overflow:hidden;"><div style="width:${percentage}\%; background:${percentage >= 100 ? '#ff4757' : '#2ed573'}; height:100%;"></div></div>` : ''}</div>`;
+                } else if (currentSpend > 0) {
+                    spendHtml = `<div style="margin-top: 15px; background: rgba(0,0,0,0.3); padding: 12px; border-radius: 12px; font-size:12px; position: relative; z-index: 2;"><div style="font-size:11px; color:#d1d8e0; margin-bottom:4px;">帳單月: ${cycleStr}</div><span>累積消費: <strong style="font-size:15px;">$${formatMoney(currentSpend)}</strong></span></div>`;
+                }
+                
+                const orgDisplay = (card.org && card.org !== "待查") ? card.org : "";
+
+                wrapper.innerHTML = `
+                <div class="card bank-${card.bank}${isCancelled ? ' cancelled' : ''}" onclick="toggleStackCard(this, event)">
+                    ${isCancelled ? `<div class="cancelled-stamp">✂️ 已剪卡</div>` : ''}
+                    <div class="card-header"><div><div style="letter-spacing: 1px;">${card.name}</div><div class="card-holder">持卡人：${card.holder} | ${card.bank}</div></div><button class="copy-btn" style="z-index: 2;" onclick="editCard('${card.id}', event)">✏️ 編輯</button></div>
+                    <div class="card-body">
+                        <div class="card-row"><span class="card-value" style="font-size:22px;">${formatCC(card.no)}</span><button class="copy-btn" onclick="copyText('${card.no}', event)">複製</button></div>
+                        <div class="card-row" style="background:transparent; padding:0; box-shadow:none;">
+                            <div class="card-row" style="flex:1; margin-right:6px; margin-bottom:0;"><span class="card-label">VALID：</span><span class="card-value">${formatExpiryDisplay(card.expiry)}</span><button class="copy-btn" onclick="copyText('${card.expiry}', event)">複製</button></div>
+                            <div class="card-row" style="flex:1; margin-left:6px; margin-bottom:0;"><span class="card-label">CVV：</span><span class="card-value">${card.cvv}</span><button class="copy-btn" onclick="copyText('${card.cvv}', event)">複製</button></div>
+                        </div>
+                        ${card.etype !== '無' ? `<div class="card-row"><div><span class="card-label">${card.etype}：</span><span class="card-value">${formatCC(card.eticket)}</span></div><button class="copy-btn" onclick="copyText('${card.eticket}', event)">複製</button></div>` : ''} 
+                        ${spendHtml}
+                        <div class="action-row">
+                            ${card.note ? `<button class="copy-btn" style="background:rgba(255,255,255,0.25); font-weight:bold;" onclick="openNoteModal('${card.id}', event)">📝 備註</button>` : ''} 
+                            <button class="copy-btn" style="background:rgba(255,255,255,0.25); font-weight:bold;" onclick="openExpenseModal('${card.id}', event)">💵 記帳明細</button>
+                            <button class="copy-btn" style="background:rgba(255,255,255,0.85); color:#2c3e50; font-weight:bold; padding: 6px 12px;" onclick="copyAll('${card.no}', '${card.expiry}', '${card.cvv}', event)">📋 全複製</button>
+                        </div>
+                    </div><div class="org-logo">${orgDisplay}</div>
+                </div>`;
+                container.appendChild(wrapper);
+            });
+        }
+
+        function toggleView() {
+            isListView = !isListView;
+            document.getElementById('view-toggle-btn').innerText = isListView ? '📋 清單' : '🗂️ 堆疊';
+            renderCards();
+        }
+
+        function toggleStackCard(element, event) {
+            if (isListView || event.target.tagName === 'BUTTON' || event.target.tagName === 'A') return;
+            const wrapper = element.parentElement;
+            if (wrapper.classList.contains('expanded')) wrapper.classList.remove('expanded');
+            else {
+                document.querySelectorAll('.stack-view .card-wrapper').forEach(w => w.classList.remove('expanded'));
+                wrapper.classList.add('expanded');
+            }
+        }
+
+        function closePopupModal(modalId) { trackModalClose(modalId); }
+
+        function handleInput(el) {
+            let val = el.value.replace(/\D/g, '');
+            el.value = val.substring(0, el.id === 'card-expiry' ? 4 : el.id === 'card-cvv' ? 3 : el.id === 'expense-amount' ? 8 : 16);
+        }
+
+        function openExpiryPicker() {
+            const val = document.getElementById('card-expiry').value;
+            let cy = parseInt(new Date().getFullYear().toString().substring(2, 4));
+            if (val && val.length === 4) {
+                tempSelectedMonth = val.substring(0, 2);
+                tempSelectedYear = val.substring(2, 4);
+                currentYearPageStart = cy + (Math.floor((parseInt(tempSelectedYear) - cy) / 12) * 12);
+            } else {
+                tempSelectedMonth = padNum(new Date().getMonth() + 1);
+                tempSelectedYear = cy.toString();
+                currentYearPageStart = cy;
+            }
+            if (currentYearPageStart < 0) currentYearPageStart = 0;
+            renderExpiryGrids();
+            trackModalOpen('expiry-modal');
+        }
+
+        function changeYearPage(dir) { currentYearPageStart = Math.max(0, Math.min(88, currentYearPageStart + (dir * 12))); renderExpiryGrids(); }
+
+        function renderExpiryGrids() {
+            document.getElementById('expiry-month-grid').innerHTML = Array.from({ length: 12 }, (_, i) => {
+                let mStr = padNum(i + 1); return `<div class="expiry-btn ${tempSelectedMonth === mStr ? 'active' : ''}" onclick="setTempExpiry('month', '${mStr}')">${mStr}</div>`;
+            }).join('');
+            document.getElementById('expiry-year-grid').innerHTML = Array.from({ length: 12 }, (_, i) => {
+                let y = currentYearPageStart + i; if (y > 99) return '';
+                let yStr = padNum(y); return `<div class="expiry-btn ${tempSelectedYear === yStr ? 'active' : ''}" onclick="setTempExpiry('year', '${yStr}')">${yStr}</div>`;
+            }).join('');
+        }
+
+        function setTempExpiry(type, val) { type === 'month' ? (tempSelectedMonth = val) : (tempSelectedYear = val); renderExpiryGrids(); }
+
+        function confirmExpiry() {
+            const input = document.getElementById('card-expiry');
+            input.value = tempSelectedMonth + tempSelectedYear;
+            input.dispatchEvent(new Event('input'));
+            closePopupModal('expiry-modal');
+        }
+
+        function openExpenseModal(id, event) {
+            if (event) event.stopPropagation();
+            const data = getCardData(id); if (!data) return;
+            
+            document.getElementById('expense-title').innerText = `記帳 - ${data.card.name}`;
+            document.getElementById('expense-card-id').value = data.card.id;
+            document.getElementById('editing-expense-id').value = '';
+            document.getElementById('expense-amount').value = '';
+            document.getElementById('expense-note').value = '';
+            document.getElementById('btn-save-expense').innerText = '💾 儲存';
+            
+            const cycle = getCycleInfo(data.card);
+            document.getElementById('expense-cycle-display').innerText = `${padNum(cycle.start.getMonth() + 1)}/${padNum(cycle.start.getDate())} - ${padNum(cycle.end.getMonth() + 1)}/${padNum(cycle.end.getDate())}`;
+            
+            renderExpenseList(data.card, cycle);
+            trackModalOpen('expense-modal');
+        }
+
+        function renderExpenseList(card, cycle) {
+            const container = document.getElementById('expense-list-container');
+            const currExps = (card.expenses || []).filter(e => e.timestamp >= cycle.start.getTime() && e.timestamp <= cycle.end.getTime()).sort((a, b) => b.timestamp - a.timestamp);
+            
+            if (currExps.length === 0) {
+                container.innerHTML = '<div style="text-align:center; padding: 20px; color:#bdc3c7;">尚無消費紀錄</div>'; return;
+            }
+            container.innerHTML = currExps.map(exp => `
+                <div class="expense-item">
+                    <div class="expense-info"><div class="expense-date">${formatDate(exp.timestamp)}</div>${exp.note ? `<div class="expense-note-text">${exp.note}</div>` : ''}</div>
+                    <div class="expense-amt">$${formatMoney(exp.amount)}</div>
+                    <div class="expense-actions"><button class="btn-outline" style="border-color:#bdc3c7; color:#7f8c8d;" onclick="editExpenseRecord('${exp.id}')">✏️</button><button class="btn-danger" onclick="deleteExpenseRecord('${exp.id}')">✖</button></div>
+                </div>`).join('');
+        }
+
+        function saveExpense() {
+            const data = getCardData(document.getElementById('expense-card-id').value); if (!data) return;
+            const editId = document.getElementById('editing-expense-id').value;
+            const amount = Number(document.getElementById('expense-amount').value);
+            const noteStr = document.getElementById('expense-note').value.trim();
+            
+            if (!amount || amount <= 0) return alert('請輸入有效的金額');
+            if (!data.card.expenses) data.card.expenses = [];
+            
+            if (editId) {
+                const exp = data.card.expenses.find(e => e.id === editId);
+                if (exp) { exp.amount = amount; exp.note = noteStr; }
+            } else {
+                data.card.expenses.push({ id: generateId(), timestamp: Date.now(), amount, note: noteStr });
+            }
+            saveAndBackup(); renderCards();
+            document.getElementById('editing-expense-id').value = '';
+            document.getElementById('expense-amount').value = '';
+            document.getElementById('expense-note').value = '';
+            document.getElementById('btn-save-expense').innerText = '💾 儲存';
+            renderExpenseList(data.card, getCycleInfo(data.card)); 
+            closeKeypad(); // 僅收合虛擬鍵盤，不關閉記帳視窗
+        }
+
+        function editExpenseRecord(expId) {
+            const data = getCardData(document.getElementById('expense-card-id').value); if (!data) return;
+            const exp = data.card.expenses.find(e => e.id === expId);
+            if (exp) {
+                document.getElementById('editing-expense-id').value = exp.id;
+                document.getElementById('expense-amount').value = exp.amount;
+                document.getElementById('expense-note').value = exp.note || '';
+                document.getElementById('btn-save-expense').innerText = '更新';
+            }
+        }
+
+        function deleteExpenseRecord(expId) {
+            if (!confirm('確定刪除這筆紀錄？')) return;
+            const data = getCardData(document.getElementById('expense-card-id').value);
+            if (data) {
+                data.card.expenses = data.card.expenses.filter(e => e.id !== expId);
+                saveAndBackup(); renderCards(); renderExpenseList(data.card, getCycleInfo(data.card));
+            }
+        }
+
+        function openNoteModal(id, event) {
+            if (event) event.stopPropagation();
+            const data = getCardData(id); if (!data || !data.card.note) return;
+            document.getElementById('view-note-title').innerText = `${data.card.name} - 備註`;
+            document.getElementById('view-note-content').innerHTML = linkify(data.card.note);
+            trackModalOpen('view-note-modal');
+        }
+
+        function toggleBillingDay() { document.getElementById('billing-day-container').style.display = document.getElementById('card-cycle-type').value === 'billing' ? 'block' : 'none'; }
+
+        function renderTiers() {
+            document.getElementById('tiers-container').innerHTML = currentEditingTiers.map((tier, idx) => `
+                <div class="tier-row">
+                    <span style="font-size:12px; color:#7f8c8d; font-weight:bold;">上限</span>
+                    <input type="number" placeholder="無上限留空" value="${tier.limit === null ? '' : tier.limit}" onchange="updateTier(${idx}, 'limit', this.value)" style="flex:2;">
+                    <span style="font-size:12px; color:#7f8c8d; font-weight:bold;">元, 回饋</span>
+                    <input type="number" step="0.1" placeholder="%" value="${tier.rate}" onchange="updateTier(${idx}, 'rate', this.value)" style="flex:1;">
+                    <span style="font-size:12px; color:#7f8c8d; font-weight:bold;">%</span>
+                    <button class="btn-danger" style="padding:8px 12px; font-size:12px;" onclick="removeTier(${idx}, event)">X</button>
+                </div>`).join('');
+        }
+
+        function addTier(e) { if (e) e.preventDefault(); currentEditingTiers.push({ limit: null, rate: 0 }); renderTiers(); }
+        function updateTier(idx, f, v) { currentEditingTiers[idx][f] = (f === 'limit') ? (v === '' || isNaN(v) ? null : Number(v)) : Number(v); }
+        function removeTier(idx, e) { if (e) e.preventDefault(); currentEditingTiers.splice(idx, 1); renderTiers(); }
+
+        function fillForm(card = {}) {
+            const setVal = (id, val) => document.getElementById(id).value = val;
+            setVal('card-id', card.id || ''); setVal('card-name', card.name || ''); setVal('card-status', card.status || 'active');
+            if (card.bank) setVal('card-bank', card.bank); if (card.org) setVal('card-org', card.org);
+            setVal('card-no', card.no || ''); setVal('card-expiry', card.expiry || ''); setVal('card-cvv', card.cvv || '');
+            if (card.etype) setVal('card-etype', card.etype); setVal('card-eticket', card.eticket || '');
+            setVal('card-note', card.note || ''); setVal('card-cycle-type', card.cycleType || 'monthly'); setVal('card-billing-day', card.billingDay || '');
+        }
+
+        function openModal() {
+            document.getElementById('modal-title').innerText = '新增卡片'; fillForm({ etype: '無', status: 'active', org: 'VISA' });
+            toggleBillingDay(); currentEditingTiers = []; renderTiers();
+            document.getElementById('btn-delete').style.display = 'none'; 
+            trackModalOpen('form-modal');
+        }
+
+        function closeModal() { trackModalClose('form-modal'); }
+
+        function editCard(id, event) {
+            if (event) event.stopPropagation();
+            const data = getCardData(id); if (!data) return;
+            document.getElementById('modal-title').innerText = '編輯卡片'; fillForm(data.card); toggleBillingDay();
+            currentEditingTiers = data.card.tiers ? JSON.parse(JSON.stringify(data.card.tiers)) : []; renderTiers();
+            document.getElementById('btn-delete').style.display = 'block'; 
+            trackModalOpen('form-modal');
+        }
+
+        function saveCard() {
+            const id = document.getElementById('card-id').value || generateId();
+            const name = document.getElementById('card-name').value;
+            const no = document.getElementById('card-no').value;
+            if (!name || !no) return alert('請至少輸入名稱與卡號');
+            
+            const sortedTiers = [...currentEditingTiers].sort((a, b) => (a.limit === null ? Infinity : a.limit) - (b.limit === null ? Infinity : b.limit));
+            const data = getCardData(id);
+            
+            const cardData = {
+                id, name, holder: detectHolder(name),
+                status: document.getElementById('card-status').value, bank: document.getElementById('card-bank').value,
+                org: document.getElementById('card-org').value, no, expiry: document.getElementById('card-expiry').value,
+                cvv: document.getElementById('card-cvv').value, etype: document.getElementById('card-etype').value,
+                eticket: document.getElementById('card-eticket').value, note: document.getElementById('card-note').value.trim(),
+                cycleType: document.getElementById('card-cycle-type').value, billingDay: document.getElementById('card-billing-day').value,
+                tiers: sortedTiers, expenses: data ? (data.card.expenses || []) : []
+            };
+            
+            data ? (cards[data.index] = cardData) : cards.push(cardData);
+            saveAndBackup(); closeModal(); renderCards();
+        }
+
+        function deleteCard() {
+            if (!confirm('確定要永久刪除此卡片所有資料嗎？\n\n(提示：如果您只是停用這張卡片，建議將「卡片狀態」改為「已剪卡」。)')) return;
+            cards = cards.filter(c => c.id !== document.getElementById('card-id').value);
+            saveAndBackup(); closeModal(); renderCards();
+        }
+
+        function openSettings() {
+            if (document.getElementById('settings-modal').style.display !== 'block') trackModalOpen('settings-modal');
+        }
+        function closeSettings() {
+            trackModalClose('settings-modal');
+            document.getElementById('import-file').value = '';
+            settingsTapCount = 0; settingsLastTapAt = 0; clearTimeout(settingsTapResetTimer);
+        }
+
+        // 👇 觸發存檔與雲端備份
+        function saveAndBackup() {
+            localStorage.setItem('creditCards', JSON.stringify(cards));
+            const timeStr = new Date().toLocaleString('zh-TW');
+            localStorage.setItem('lastBackupTime', timeStr);
+            updateBackupStatus(timeStr); 
+            exportData('json', true);
+            
+            triggerCloudAutoBackup(); // 每次存檔或記帳時，觸發防抖雲端備份
+        }
+
+        function updateBackupStatus(timeStr) {
+            if (timeStr) document.getElementById('backup-status').innerText = `💾 本機資料已儲存：${timeStr}`;
+        }
+
+        // 一般模式不排程雲端備份；延遲計時到期時仍會再次確認模式。
+        function triggerCloudAutoBackup() {
+            clearTimeout(cloudBackupTimer);
+            cloudBackupTimer = null;
+            if (!isAdvancedMode) return;
+            cloudBackupTimer = setTimeout(() => {
+                cloudBackupTimer = null;
+                if (isAdvancedMode) cloudBackup(true);
+            }, 3000);
+        }
+
+        async function cloudBackup(isAuto = false) {
+            if (!isAdvancedMode) return;
+            if (isCloudSyncing) return;
+            
+            if (!isAuto) {
+                isCloudSyncing = true;
+                const btn = document.getElementById('btn-cloud-backup');
+                if (btn) btn.innerText = '⏳ 備份中...';
+            }
+
+            try {
+                const payload = {
+                    action: "auto_backup",
+                    fileName: "信用卡夾_雲端備份.json", 
+                    backupData: { cards: cards } 
+                };
+                
+                // 手動離開進階模式時，可嘗試中止尚未完成的瀏覽器請求。
+                if (!isAdvancedMode) return;
+                const requestController = new AbortController();
+                cloudRequestController = requestController;
+                const response = await fetch(GAS_URL, {
+                    redirect: "follow",
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                    signal: requestController.signal
+                });
+                
+                if (!response.ok) throw new Error(`HTTP 狀態碼 ${response.status}`);
+                
+                // 🚀 強化版解析：先抓純文字，避免因為 Google 登入頁面導致 JSON.parse 壞掉
+                const rawText = await response.text();
+                let result;
+                try {
+                    result = JSON.parse(rawText);
+                } catch (parseErr) {
+                    console.error("GAS 原始回傳內容:", rawText);
+                    throw new Error("收到的不是 JSON 格式 (可能被 Google 登入畫面或系統防火牆攔截)");
+                }
+                
+                if (result.status === 'success' && isAdvancedMode) {
+                    const timeStr = new Date().toLocaleString('zh-TW');
+                    localStorage.setItem('CloudLastBackupTime', timeStr);
+                    const timeDisplay = document.getElementById('cloud-last-time');
+                    if (timeDisplay) timeDisplay.innerText = '☁️ 最新雲端備份：' + timeStr;
+                    
+                    if (!isAuto) alert("✅ 雲端備份成功！"); 
+                } else {
+                    throw new Error(result.message);
+                }
+            } catch (e) {
+                if (!isAuto && isAdvancedMode && e.name !== 'AbortError') alert("❌ 雲端備份失敗：" + e.message);
+                if (e.name !== 'AbortError') console.error("雲端備份詳細錯誤:", e);
+            } finally {
+                cloudRequestController = null;
+                if (!isAuto) {
+                    isCloudSyncing = false;
+                    const btn = document.getElementById('btn-cloud-backup');
+                    if (btn) btn.innerText = '☁️ 雲端備份';
+                }
+            }
+        }
+
+        async function cloudRestore() {
+            if (!isAdvancedMode) return;
+            if (isCloudSyncing) return;
+            if (!confirm("⚠️ 警告：雲端還原將會完全覆蓋您目前的本機卡片資料！\n\n確定要進行還原嗎？")) return;
+
+            isCloudSyncing = true;
+            const btn = document.getElementById('btn-cloud-restore');
+            if (btn) btn.innerText = '⏳ 還原中...';
+
+            try {
+                const payload = { action: "restore_from_cloud", fileName: "信用卡夾_雲端備份.json" };
+                
+                // 🚀 同樣強化 fetch 設定
+                if (!isAdvancedMode) return;
+                const requestController = new AbortController();
+                cloudRequestController = requestController;
+                const response = await fetch(GAS_URL, {
+                    redirect: "follow",
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                    signal: requestController.signal
+                });
+                
+                if (!response.ok) throw new Error(`HTTP 狀態碼 ${response.status}`);
+                
+                const rawText = await response.text();
+                let result;
+                try {
+                    result = JSON.parse(rawText);
+                } catch (parseErr) {
+                    console.error("GAS 原始回傳內容:", rawText);
+                    throw new Error("收到的不是 JSON 格式 (雲端檔案可能已損壞或被攔截)");
+                }
+
+                if (isAdvancedMode && result.status === 'success' && result.data) {
+                    // 支援兩種 JSON 格式，確保相容性
+                    const cloudData = typeof result.data === 'string' ? JSON.parse(result.data) : result.data;
+                    
+                    if (cloudData && cloudData.cards && Array.isArray(cloudData.cards)) {
+                        cards = cloudData.cards;
+                        localStorage.setItem('creditCards', JSON.stringify(cards));
+                        renderCards();
+                        closeSettings();
+                        alert("✅ 雲端資料已成功還原！"); 
+                    } else {
+                        throw new Error("雲端備份檔格式不正確，找不到卡片資料");
+                    }
+                } else {
+                    throw new Error(result.message || "雲端找不到備份檔");
+                }
+            } catch (e) {
+                if (isAdvancedMode && e.name !== 'AbortError') alert("❌ 還原失敗：" + e.message);
+                if (e.name !== 'AbortError') console.error("雲端還原詳細錯誤:", e);
+            } finally {
+                cloudRequestController = null;
+                isCloudSyncing = false;
+                if (btn) btn.innerText = '🔄 雲端還原';
+            }
+        }
+
+        // 👇 拔除自動跳出下載的匯出邏輯
+        function exportData(type, isAuto = false) {
+            if (cards.length === 0 && !isAuto) return alert('沒有資料可匯出');
+            const timeKey = getTimestampStr(); let content = '', filename = '', mimeType = '';
+            
+            if (type === 'json') {
+                content = JSON.stringify(cards); filename = `信用卡夾程式備份_${timeKey}.json`; mimeType = 'application/json';
+            } else if (type === 'txt') {
+                const grouped = cards.reduce((acc, c) => { (acc[c.bank] = acc[c.bank] || []).push(c); return acc; }, {});
+                Object.entries(grouped).forEach(([bank, bCards]) => {
+                    content += `========================\n【${bank}】\n`;
+                    bCards.sort((a, b) => (a.holder === '宏和' ? 1 : a.holder === '瑋淨' ? 2 : 3) - (b.holder === '宏和' ? 1 : b.holder === '瑋淨' ? 2 : 3)).forEach(c => {
+                        content += `------------------------\n卡片名稱：${c.name}${c.status === 'cancelled' ? ' [已剪卡]' : ''}\n持卡人：${c.holder}\n發卡組織：${c.org}\n卡號：${formatCC(c.no)}\n到期日：${formatExpiryDisplay(c.expiry)}\n驗證碼：${c.cvv}\n電子票證：${c.etype !== '無' ? c.etype + ' ' + formatCC(c.eticket) : '無'}\n`;
+                        let currSpend = calculateCurrentSpend(c); if (currSpend > 0) content += `本期累積消費：$${formatMoney(currSpend)}\n`;
+                        if (c.tiers && c.tiers.length > 0) content += `回饋規則：${c.tiers.map(t => `${t.limit === null ? '無上限' : t.limit + '元'}(${t.rate}%)`).join(' / ')}\n`;
+                        if (c.note) content += `備註：\n${c.note}\n`;
+                    }); content += `\n`;
+                });
+                filename = `信用卡夾程式清單_${timeKey}.txt`; mimeType = 'text/plain';
+            }
+            
+            // 只有「手動按鈕」才會觸發下載
+            if (!isAuto) {
+                const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type: mimeType }));
+                a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+                alert(`✅ 已成功匯出${type === 'json' ? '備份檔 (JSON)' : '文字檔 (TXT)'}！\n\n檔名：${filename}\n請至您的「下載」資料夾中查看。`);
+            }
+        }
+
+        function importData(event) {
+            const file = event.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported) && confirm('確定要還原此備份檔嗎？目前的卡片資料將會被完全覆蓋。')) {
+                        cards = imported; saveAndBackup(); renderCards(); closeSettings(); alert('備份檔還原成功！');
+                    } else if (!Array.isArray(imported)) alert('檔案格式錯誤，請選擇 JSON 備份檔。');
+                } catch (error) { alert('讀取檔案失敗：' + error.message); }
+                event.target.value = '';
+            }; reader.readAsText(file);
+        }
+
+        function openKeypad(inputId) {
+            activeInputId = inputId; document.getElementById('virtual-keypad').style.display = 'grid';
+            const el = document.getElementById(inputId);
+            if (el) { el.setAttribute('inputmode', 'none'); el.classList.add('keypad-active'); el.focus(); setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100); }
+            
+            // 將虛擬鍵盤推入歷史層級，確保按返回能單獨收起鍵盤
+            if (history.state && history.state.type !== 'keypad') {
+                currentStep++;
+                history.pushState({ step: currentStep, type: 'keypad' }, '');
+            }
+        }
+
+        function closeKeypad() {
+            if (history.state && history.state.type === 'keypad') {
+                // 如果目前是鍵盤歷史層，驅動 popstate 往回退
+                closeKeypadDOMOnly();
+                history.back();
+            } else {
+                closeKeypadDOMOnly();
+            }
+        }
+
+        document.addEventListener('focusin', e => {
+            if (activeInputId && e.target.tagName === 'INPUT') {
+                if (['card-no', 'card-expiry', 'card-cvv', 'card-eticket', 'expense-amount'].includes(e.target.id)) {
+                    if (activeInputId !== e.target.id) {
+                        const oldEl = document.getElementById(activeInputId);
+                        if (oldEl) { oldEl.removeAttribute('inputmode'); oldEl.classList.remove('keypad-active'); }
+                        activeInputId = e.target.id; e.target.setAttribute('inputmode', 'none'); e.target.classList.add('keypad-active');
+                    }
+                } else closeKeypad();
+            }
+        });
+
+        document.addEventListener('keydown', e => {
+            if (!activeInputId) return;
+            if (/^[0-9]$/.test(e.key)) { keyPress(e.key); e.preventDefault(); }
+            else if (e.key === 'Backspace') { keyPress('del'); e.preventDefault(); }
+            else if (e.key === 'Delete') { keyPress('clear'); e.preventDefault(); }
+            else if (e.key === 'Escape' || e.key === 'Enter') { closeKeypad(); e.preventDefault(); }
+        });
+
+        function keyPress(val) {
+            if (!activeInputId) return;
+            const input = document.getElementById(activeInputId);
+            let cur = input.value, s = input.selectionStart || 0, e = input.selectionEnd || 0;
+            let maxL = (activeInputId === 'card-expiry') ? 4 : (activeInputId === 'card-cvv') ? 3 : (activeInputId === 'expense-amount') ? 8 : 16;
+            
+            if (val === 'clear') { input.value = ''; input.focus(); }
+            else if (val === 'del') {
+                if (s === e && s > 0) { input.value = cur.slice(0, s - 1) + cur.slice(e); input.setSelectionRange(s - 1, s - 1); }
+                else if (s !== e) { input.value = cur.slice(0, s) + cur.slice(e); input.setSelectionRange(s, s); }
+                input.focus();
+            } else {
+                if (activeInputId === 'expense-amount' && cur === '0' && s === 1) { input.value = val; input.setSelectionRange(1, 1); }
+                else if ((cur.slice(0, s) + val + cur.slice(e)).length <= maxL) {
+                    input.value = cur.slice(0, s) + val + cur.slice(e); input.setSelectionRange(s + 1, s + 1);
+                }
+                input.focus();
+            }
+            input.dispatchEvent(new Event('input'));
+        }
+    </script>
+</body>
+</html>
